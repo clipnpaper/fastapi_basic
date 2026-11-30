@@ -212,29 +212,46 @@ def db_create_user(name: str, phone: str, hashed_pw: str) -> int:
 def db_get_users() -> list:
     # TODO 5-2: SELECT id, name, phone, created_at FROM user ORDER BY id DESC
     #   cur.fetchall() 반환   (password 컬럼은 조회하지 않기!)
-    pass
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, name, phone, created_at FROM user ORDER BY id DESC")
+            return cur.fetchall()
 
 
 def db_get_user(user_id: int):
     # TODO 5-3: SELECT id, name, phone, created_at FROM user WHERE id = %s
     #   cur.fetchone() 반환   (없으면 None)
-    pass
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(f"SELECT id, name, phone, created_at FROM user WHERE id = {user_id}")
+            return cur.fetchone()
 
-
+# Hash : 단방향 변환
+# 암호화 vs 해시 : 암호화는 복호화 가능, 해시는 불가능
+# 솔트(salt) : bcrypt.gensalt() 
 def db_get_password_hash(user_id: int):
     # TODO 5-4: SELECT password FROM user WHERE id = %s
     #   row = cur.fetchone() → row가 있으면 row["password"], 없으면 None 반환
-    pass
+    with get_connection().cursor() as cur:
+        cur.execute(f"SELECT password FROM user WHERE id = {user_id}")
+        row = cur.fetchone()
+    return row["password"] if row else None
 
 
 def db_update_password(user_id: int, hashed_pw: str) -> None:
     # TODO 5-5: UPDATE user SET password = %s WHERE id = %s → commit
-    pass
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(f"UPDATE user SET password = {hashed_pw} WHERE id = {user_id}")
+        conn.commit()
 
 
 def db_delete_user(user_id: int) -> None:
     # TODO 5-6: DELETE FROM user WHERE id = %s → commit
-    pass
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(f"DELETE FROM user WHERE id = {user_id}")
+        conn.commit()
 
 
 # ---------------------------------------------------------------------
