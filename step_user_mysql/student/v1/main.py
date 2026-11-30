@@ -57,13 +57,21 @@ from pydantic import BaseModel, Field, ValidationError
 #   cursorclass : pymysql.cursors.DictCursor        (결과를 dict로 받기)
 DB_CONFIG = {
     # 여기에 작성
+    "host" : "127.0.0.1",
+    "port" : 3306,
+    "user" : "root",
+    "password" : "kdh980131",
+    "database" : "fastapi_db1",
+    "charset" : "utf8mb4",
+    "cursorclass" : pymysql.cursors.DictCursor,
 }
 
 
 def get_connection():
+    # PyMySQL 드라이버를 이용한 직접 연결(Direct Connection) 방식
     # TODO 1-2: pymysql.connect(**DB_CONFIG) 를 반환하세요.
     #   ** 는 딕셔너리를 키=값 인자로 풀어서 전달하는 문법입니다.
-    pass
+    return pymysql.connect(**DB_CONFIG)
 
 
 # ---------------------------------------------------------------------
@@ -78,6 +86,14 @@ def get_connection():
 #   created_at  DATETIME        DEFAULT CURRENT_TIMESTAMP
 #   updated_at  DATETIME        DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 CREATE_USER_TABLE = """
+    CREATE TABLE IF NOT EXISTS user (
+    id         INT AUTO_INCREMENT PRIMARY KEY, 
+    name       VARCHAR(50)  NOT NULL, 
+    phone      VARCHAR(13)  NOT NULL UNIQUE,     
+    password   VARCHAR(255) NOT NULL,         
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,  
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+)
 """
 
 
@@ -93,7 +109,18 @@ def init_db():
     #
     # TODO 2-3: 테이블 생성
     #   ③ with get_connection() as conn: → cursor로 CREATE_USER_TABLE 실행 → commit
-    pass
+    config = {k: v for k, v in DB_CONFIG.items() if k != "database"}
+    with pymysql.connect(**config) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"CREATE DATABASE IF NOT EXISTS {DB_CONFIG['database']} "
+                        "DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
+        conn.commit()
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(CREATE_USER_TABLE)
+        conn.commit()
 
 
 @asynccontextmanager
@@ -113,13 +140,13 @@ def hash_password(plain: str) -> str:
     # TODO 3-1: 평문 → 해시 문자열
     #   bcrypt는 bytes를 다룹니다 → 문자열.encode("utf-8") 로 변환
     #   bcrypt.hashpw(비밀번호bytes, bcrypt.gensalt()) → 결과 bytes를 .decode("utf-8")
-    pass
+    return bcrypt.hashpw(plain.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
 def verify_password(plain: str, hashed: str) -> bool:
     # TODO 3-2: 평문과 해시 비교
     #   bcrypt.checkpw(평문bytes, 해시bytes) → True / False
-    pass
+    bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
 
 
 # ---------------------------------------------------------------------
@@ -133,23 +160,29 @@ class UserCreate(BaseModel):
     #   name     : str, 필수, 1~50자          Field(..., min_length=1, max_length=50)
     #   phone    : str, 필수, PHONE_PATTERN    Field(..., pattern=PHONE_PATTERN)
     #   password : str, 필수, 8~20자
-    pass
+    name : str = Field(..., min_length=1, max_length=50, examples=["홍길동"])
+    phone : str = Field(..., pattern=PHONE_PATTERN, examples=["010-1234-5678"])
+    password : str = Field(..., min_length=8, max_length=20, examples=["pass1234"])
 
 
 class UserOut(BaseModel):
     # TODO 4-2: 응답 모델 — id(int), name(str), phone(str), created_at(datetime)
     #   ※ password는 넣지 않습니다! → response_model로 쓰면 응답에서 자동으로 빠짐
-    pass
+    id : int
+    name : str
+    phone : str
+    create_at : datetime
 
 
 class PasswordUpdate(BaseModel):
     # TODO 4-3: current_password(str), new_password(str, 8~20자)
-    pass
+    current_password : str
+    new_password : str = Field(..., min_length=8, max_length=20)
 
 
 class UserDelete(BaseModel):
     # TODO 4-4: password(str)  ← 탈퇴 전 본인 확인용
-    pass
+    password : str
 
 
 # ---------------------------------------------------------------------
@@ -167,7 +200,13 @@ class UserDelete(BaseModel):
 def db_create_user(name: str, phone: str, hashed_pw: str) -> int:
     # TODO 5-1: INSERT INTO user (name, phone, password) VALUES (%s, %s, %s)
     #   실행 후 cur.lastrowid(새 회원 id)를 저장 → commit → id 반환
-    pass
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"INSERT INTO user (name, phone, password) VALUES ({name}, {phone}, {hashed_pw})"
+            )
+            new_id = cur.lastrowid
+    return new_id
 
 
 def db_get_users() -> list:
