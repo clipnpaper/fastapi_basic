@@ -25,7 +25,7 @@
 
 {# HTML form은 DELETE를 보낼 수 없으므로 POST + 별도 주소 사용 #}
 <form action="/users/{{ user.id }}/delete" method="post"
-      onsubmit="return confirm('정말 탈퇴하시겠습니까? 되돌릴 수 없습니다.');">
+      onsubmit="return confirm('정말 탈퇴하시겠습니까? 되돌릴 수 없습니다.');">0
   <h3>회원 탈퇴</h3>
   <label for="del_password">비밀번호 확인</label>
   <input id="del_password" name="password" type="password" required>
