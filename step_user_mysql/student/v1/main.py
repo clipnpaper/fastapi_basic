@@ -203,9 +203,11 @@ def db_create_user(name: str, phone: str, hashed_pw: str) -> int:
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                f"INSERT INTO user (name, phone, password) VALUES ({name}, {phone}, {hashed_pw})"
+                "INSERT INTO user (name, phone, password) VALUES (%s, %s, %s)",
+                (name, phone, hashed_pw),
             )
             new_id = cur.lastrowid
+        conn.commit()
     return new_id
 
 
@@ -223,7 +225,7 @@ def db_get_user(user_id: int):
     #   cur.fetchone() 반환   (없으면 None)
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(f"SELECT id, name, phone, created_at FROM user WHERE id = {user_id}")
+            cur.execute("SELECT id, name, phone, created_at FROM user WHERE id = %s", (user_id,))
             return cur.fetchone()
 
 # Hash : 단방향 변환
@@ -233,7 +235,7 @@ def db_get_password_hash(user_id: int):
     # TODO 5-4: SELECT password FROM user WHERE id = %s
     #   row = cur.fetchone() → row가 있으면 row["password"], 없으면 None 반환
     with get_connection().cursor() as cur:
-        cur.execute(f"SELECT password FROM user WHERE id = {user_id}")
+        cur.execute("SELECT password FROM user WHERE id = %s", (user_id,))
         row = cur.fetchone()
     return row["password"] if row else None
 
@@ -242,7 +244,7 @@ def db_update_password(user_id: int, hashed_pw: str) -> None:
     # TODO 5-5: UPDATE user SET password = %s WHERE id = %s → commit
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(f"UPDATE user SET password = {hashed_pw} WHERE id = {user_id}")
+            cur.execute("UPDATE user SET password = %s WHERE id = %s", (hashed_pw, user_id))
         conn.commit()
 
 
@@ -250,7 +252,7 @@ def db_delete_user(user_id: int) -> None:
     # TODO 5-6: DELETE FROM user WHERE id = %s → commit
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(f"DELETE FROM user WHERE id = {user_id}")
+            cur.execute("DELETE FROM user WHERE id = %s", (user_id,))
         conn.commit()
 
 
@@ -264,7 +266,11 @@ def signup(data: UserCreate) -> int:
     #       data.password를 hash_password()로 해시 → db_create_user() 호출 → id 반환
     #   except pymysql.err.IntegrityError:      ← phone UNIQUE 위반 = 중복 가입
     #       409, "이미 가입된 휴대폰 번호입니다."
-    pass
+    try:
+        return db_create_user(name=data.name, phone=data.phone, hashed_pw=hash_password(data.password))
+    except pymysql.err.IntegrityError:
+        raise HTTPException(status_code=409, detail="이미 가입된 휴대폰 번호입니다.")
+        
 
 
 def check_password(user_id: int, password: str) -> None:
@@ -272,7 +278,11 @@ def check_password(user_id: int, password: str) -> None:
     #   ① hashed = db_get_password_hash(user_id)
     #   ② hashed가 None    → 404, "회원을 찾을 수 없습니다."
     #   ③ verify_password 실패 → 401, "비밀번호가 일치하지 않습니다."
-    pass
+    hashed = db_get_password_hash(user_id)
+    if hashed is None:
+        raise HTTPException(status_code=404, detail="가입되지 않는 회원입니다.")
+    if not verify_password(password, hashed):
+        raise HTTPException(status_code=401, detail="비밀번호가 일치하지 않습니다.")
 
 
 def change_password(user_id: int, current_pw: str, new_pw: str) -> None:
@@ -280,12 +290,16 @@ def change_password(user_id: int, current_pw: str, new_pw: str) -> None:
     #   ① check_password(user_id, current_pw)
     #   ② current_pw == new_pw → 400, "새 비밀번호가 현재 비밀번호와 같습니다."
     #   ③ db_update_password(user_id, hash_password(new_pw))
-    pass
+    check_password(user_id, current_pw)
+    if current_pw == new_pw:
+        raise HTTPException(status_code=400, detail="새 비밀번호가 현재 비밀번호와 같습니다.")
+    db_update_password(user_id, hash_password(new_pw))
 
 
 def withdraw(user_id: int, password: str) -> None:
     # TODO 6-4: 회원 탈퇴 — check_password() → db_delete_user()
-    pass
+    check_password(user_id, password)
+    db_delete_user(user_id)
 
 
 # =====================================================================
@@ -301,7 +315,8 @@ def withdraw(user_id: int, password: str) -> None:
 @app.post("/api/users", response_model=UserOut, status_code=201)
 def api_signup(user: UserCreate):
     # TODO 7-1: new_id = signup(user) → db_get_user(new_id) 반환
-    pass
+    new_id = signup(user)
+    return db_get_user(new_id)
 
 
 @app.get("/api/users", response_model=List[UserOut])
