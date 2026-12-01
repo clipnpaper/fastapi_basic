@@ -32,19 +32,33 @@ from app.database import get_db
 from app.schemas import MessageOut, PasswordUpdate, UserCreate, UserDelete, UserOut
 
 # TODO 7-1: router 만들기
-router = APIRouter()
+router = APIRouter(prefix="/api/users", tags=["회원 API"])
 
 
 # TODO 7-2: api_signup        — services.signup(conn, user) → crud.get_user(conn, new_id) 반환
-
+@router.post("", response_model=UserOut, status_code=201)
+def api_signup(user: UserCreate, conn=Depends(get_db)):
+    new_id = services.signup(conn, user)
+    return crud.get_user(conn, new_id)
 
 # TODO 7-3: api_get_users     — crud.get_users(conn) 반환
-
+@router.get("", response_model=List[UserOut])   
+def api_get_users(conn=Depends(get_db)):
+    return crud.get_users(conn)
 
 # TODO 7-4: api_get_user      — services.get_user_or_404(conn, user_id) 반환
-
+@router.get("/{user_id}", response_model=UserOut)
+def api_get_user(user_id: int, conn=Depends(get_db)):
+    return services.get_user_or_404(conn=conn, user_id=user_id)
 
 # TODO 7-5: api_change_password — services.change_password(...) → {"message": "비밀번호가 변경되었습니다."}
-
+@router.put("/{user_id}/password", response_model=MessageOut)
+def api_change_password(user_id: int, body: PasswordUpdate, conn=Depends(get_db)):
+    services.change_password(conn=conn, user_id=user_id, current_pw=body.current_password, new_pw=body.new_password)
+    return {"message" : "비밀번호가 변경되었습니다."}
 
 # TODO 7-6: api_withdraw      — services.withdraw(...) → {"message": "회원 탈퇴가 완료되었습니다."}
+@router.delete("/{user_id}", response_model=MessageOut)
+def api_withdraw(user_id: int, body: UserDelete, conn=Depends(get_db)):
+    services.withdraw(conn=conn, user_id=user_id, password=body.password)
+    return {"message" : "회원 탈퇴가 완료되었습니다."}
