@@ -185,7 +185,7 @@ class ProductOut(BaseModel):
     id : int
     code : str
     name : str
-    price : str
+    price : int
     stock : int
     created_at : datetime
     updated_at : datetime
@@ -246,7 +246,7 @@ def db_get_product(product_id: int):
     # TODO 5-3: SELECT ... WHERE id = %s → cur.fetchone() 반환 (없으면 None)
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(f"SELECT {SELECT_COLUMNS} WHERE id = %s → cur.fetchone()",
+            cur.execute(f"SELECT {SELECT_COLUMNS} FROM product WHERE id = %s",
                         (product_id,))
             result = cur.fetchone()
             if result is None:
@@ -260,8 +260,8 @@ def db_update_price(product_id: int, price: int) -> None:
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "UPDATE product SET price = %s WHERE id = %s → commit",
-                (product_id, price)
+                "UPDATE product SET price = %s WHERE id = %s",
+                (price, product_id)
             )
         conn.commit()
 
@@ -275,7 +275,7 @@ def db_increase_stock(product_id: int, quantity: int) -> None:
         with conn.cursor() as cur:
             cur.execute(
                 "UPDATE product SET stock = stock + %s WHERE id = %s",
-                (product_id, quantity)
+                (quantity, product_id)
             )
         conn.commit()
 
@@ -317,9 +317,10 @@ def create_product(data: ProductCreate) -> int:
     #   except pymysql.err.IntegrityError:   ← code UNIQUE 위반
     #       409, "이미 등록된 상품 코드입니다."
     try:
-        db_create_product(data.code, data.name, data.price, data.stock)
+        id = db_create_product(data.code, data.name, data.price, data.stock)
     except pymysql.err.IntegrityError:
         raise HTTPException(status_code=409, detail="이미 등록된 상품 코드입니다.")
+    return id
 
 
 def get_product_or_404(product_id: int) -> dict:
@@ -497,13 +498,13 @@ def page_create(
     #   ③ except ValidationError as e → new.html, error=validation_message(e), status_code=400
     #   ④ except HTTPException as e   → new.html, error=e.detail, status_code=e.status_code (409)
     #   ⑤ 성공: RedirectResponse("/?msg=created", status_code=303)
-    form = ProductCreate(code, name, price, stock)
+    form = ProductCreate(code=code, name=name, price=price, stock=stock)
     try:
-        create_product(ProductCreate(code, name, price, stock))
+        create_product(ProductCreate(code=code, name=name, price=price, stock=stock))
     except ValidationError as e:
         return templates.TemplateResponse(request, "new.html", {"error": validation_message(e)}, status_code=400)
     except HTTPException as e:
-        return templates.TemplateResponse(request, "new.html", {"error": validation_message(e)}, status_code=409)
+        return templates.TemplateResponse(request, "new.html", {"error": e.detail}, status_code=409)
     return RedirectResponse("/?msg=created", status_code=303)
 
 
