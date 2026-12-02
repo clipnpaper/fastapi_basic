@@ -40,7 +40,7 @@ class User(Base):
 # TODO 2: class UserCreate(BaseModel): username: str / email: str
 #   ※ User(SQLAlchemy, DB 테이블)와 UserCreate(Pydantic, 요청 데이터)는 다른 역할!
 class UserCreate(BaseModel):
-    username : set
+    username : str
     email : str
 
 # ---------------------------------------------------------------------
@@ -82,6 +82,7 @@ def create_user(user: UserCreate, db: Session = Depends(get_db)):
     return {"id": new_user.id,
             "username": new_user.username,
             "email": new_user.email}
+
 
 # ---------------------------------------------------------------------
 # 🤔 생각해 보기

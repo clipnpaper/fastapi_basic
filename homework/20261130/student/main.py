@@ -498,13 +498,13 @@ def page_create(
     #   ③ except ValidationError as e → new.html, error=validation_message(e), status_code=400
     #   ④ except HTTPException as e   → new.html, error=e.detail, status_code=e.status_code (409)
     #   ⑤ 성공: RedirectResponse("/?msg=created", status_code=303)
-    form = ProductCreate(code=code, name=name, price=price, stock=stock)
+    form = {"code": code, "name": name, "price": price, "stock": stock}
     try:
         create_product(ProductCreate(code=code, name=name, price=price, stock=stock))
     except ValidationError as e:
-        return templates.TemplateResponse(request, "new.html", {"error": validation_message(e)}, status_code=400)
+        return templates.TemplateResponse(request, "new.html", {"error": validation_message(e), "form": form}, status_code=400)
     except HTTPException as e:
-        return templates.TemplateResponse(request, "new.html", {"error": e.detail}, status_code=409)
+        return templates.TemplateResponse(request, "new.html", {"error": e.detail, "form": form}, status_code=e.status_code)
     return RedirectResponse("/?msg=created", status_code=303)
 
 
@@ -538,7 +538,7 @@ def page_change_price(request: Request, product_id: int, price: str = Form(...))
     except HTTPException as e:
         if e.status_code == 404:
             raise
-        render_detail(request, product_id, error=e.detail, status_code=e.status_code)
+        return render_detail(request, product_id, error=e.detail, status_code=e.status_code)
     return RedirectResponse(f"/products/{product_id}?msg=price", status_code=303)
 
 
@@ -568,9 +568,9 @@ def page_stock_out(request: Request, product_id: int, quantity: str = Form(...))
     except ValidationError as e:
         return render_detail(request,product_id, error=validation_message(e), status_code=400)
     except HTTPException as e:
-        if e.status_code == 400:
+        if e.status_code == 404:
             raise
-        render_detail(request, product_id, error=e.detail, status_code=e.status_code)
+        return render_detail(request, product_id, error=e.detail, status_code=e.status_code)
     return RedirectResponse(f"/products/{product_id}?msg=stock_out", status_code=303)
 
 
@@ -583,9 +583,9 @@ def page_delete(request: Request, product_id: int):
     try:
         delete_product(product_id)
     except HTTPException as e:
-        if e.status_code == 400:
+        if e.status_code == 404:
             raise
-        render_detail(request, product_id, error=e.detail, status_code=e.status_code)
+        return render_detail(request, product_id, error=e.detail, status_code=e.status_code)
     return RedirectResponse("/?msg=deleted", status_code=303)
         
 
