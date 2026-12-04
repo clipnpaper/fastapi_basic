@@ -22,8 +22,9 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 
 app = FastAPI()
 
-DATABASE_URL = ""    # TODO 1-1
+DATABASE_URL = "mysql+pymysql://root:kdh980131@localhost:3306/fastapi_db"  # TODO 1-1
 # TODO 1-2: engine = create_engine(DATABASE_URL)
+engine = create_engine(DATABASE_URL)
 
 # ---------------------------------------------------------------------
 # STEP 1. 세션 공장

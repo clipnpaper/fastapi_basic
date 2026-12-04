@@ -1,5 +1,5 @@
 # =====================================================================
-#  [7.1 실습 05] 종합 과제 — 상품(Product) 관리  
+#  [7.1 실습 05] 종합 과제 — 상품(Product) 관리
 # =====================================================================
 #  실습 04의 구조를 그대로 활용해 상품 관리 API를 직접 만들어 보세요.
 #
@@ -47,25 +47,92 @@ from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Boolean, Column, DateTime, Integer, String, create_engine
 from sqlalchemy.orm import Session, declarative_base, sessionmaker
+from sqlalchemy.exc import IntegrityError
 
 # TODO 1: DATABASE_URL / engine / SessionLocal / Base
+DATABASE_URL = "mysql+pymysql://root:kdh980131@localhost:3306/fastapi_db"
+engine = create_engine(DATABASE_URL)
+SessionLocal = sessionmaker(autoflush=False, bind=engine)
+Base = declarative_base()
+
 
 # TODO 2: Product 모델
+class Product(Base):
+    __tablename__ = 'products'
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), nullable=False, index=True)
+    price = Column(Integer, nullable=False)
+    is_sold_out = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.now)
+
 
 # TODO 3: ProductCreate / ProductOut
+class ProductCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    price: int = Field(..., ge=0)
+    is_sold_out: bool = Field(default=False)
+
+
+class ProductOut(BaseModel):
+    id: int
+    name: str
+    price: int
+    is_sold_out: bool
+    created_at: datetime
+    model_config = {"from_attributes": True}
+
 
 # TODO 4: get_db
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
 
 # TODO 5: create_all + app = FastAPI(...)
+Base.metadata.create_all(bind=engine)
 app = FastAPI(title="7.1 실습 05 - 상품 관리")
 
+
 # TODO 6: POST /products/
+@app.post("/products/", response_model=ProductOut, status_code=201)
+def create_product(product: ProductCreate, db:Session = Depends(get_db)):
+    # {키:값} => 키=값 : **의 역할
+    # Product(매개변수=값, 매개변수2=값2, ...)을 일일이 쓰는 부담을 줄인다.
+    # 객체.model_dump() = 객체.변수1 = 값 -> {변수1: 값, 변수2: 값2, 변수3: 값3, ....}
+    new_product = Product(**product.model_dump())
+    db.add(new_product)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="이미 존재하는 아이템입니다")
+    db.refresh(new_product)
+    return new_product
 
 # TODO 7: GET /products/
+@app.get("/products/", response_model=List[ProductOut])
+def read_products(skip: int = 0, limit: int = 10, db: Session = Depends(get_db)):
+    return db.query(Product).order_by(Product.id).offset(skip).limit(limit).all()
 
 # TODO 8: GET /products/search      (선언 순서 주의!)
 
+@app.get("/products/search", response_model=List[ProductOut])
+def search_product(name: str, db: Session = Depends(get_db)):
+    products = db.query(Product).filter(Product.name.like(f"%{name}%")).all()
+    if products is None:
+        raise HTTPException(status_code=404, detail="upser yo")
+    return products
+
 # TODO 9: GET /products/{product_id}
+@app.get("/products/{product_id}", response_model=ProductOut)
+def read_product(product_id : int, db: Session = Depends(get_db)):
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return product
 
 # ---------------------------------------------------------------------
 # 과제 4 답안 작성란
